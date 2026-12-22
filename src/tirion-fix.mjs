@@ -25,17 +25,6 @@ function resolveTirionBin(bin) {
   return candidates.find(isExecutable) ?? bin;
 }
 
-function buildChildEnv() {
-  const env = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && key.toUpperCase() !== "PATH") {
-      env[key] = value;
-    }
-  }
-  env.PATH = "/usr/local/bin:/usr/bin:/bin";
-  return env;
-}
-
 function tail(text, limit = TAIL_LIMIT) {
   const trimmed = String(text ?? "").trim();
   return trimmed.length > limit ? trimmed.slice(-limit) : trimmed;
@@ -80,7 +69,7 @@ export function runTirionFix({ cfg, issue, workdir, timeoutMs = cfg?.fixTimeoutM
         cwd: workdir,
         shell: false,
         stdio: ["ignore", "pipe", "pipe"],
-        env: buildChildEnv()
+        env: { ...process.env, PATH: "/usr/local/bin:/usr/bin:/bin" }
       });
     } catch (error) {
       resolve({ ok: false, exitCode: null, summary: `Failed to start ${bin}: ${error?.message ?? error}`, timedOut: false, stdoutTail: "", stderrTail: "" });
@@ -143,7 +132,11 @@ function runGit(args, cwd, timeoutMs = GIT_TIMEOUT_MS) {
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn("git", ["-C", cwd, ...args], { shell: false, stdio: ["ignore", "pipe", "pipe"], env: buildChildEnv() });
+      child = spawn("git", ["-C", cwd, ...args], {
+        shell: false,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, PATH: "/usr/local/bin:/usr/bin:/bin" }
+      });
     } catch (error) {
       resolve({ code: -1, stdout: "", stderr: error?.message ?? String(error) });
       return;
