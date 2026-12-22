@@ -1,0 +1,7 @@
+node_modules/
+runs/*.jsonl
+runs/state.json
+runs/checkpoint.json
+runs/worktrees/
+runs/morning-report.md
+.env
