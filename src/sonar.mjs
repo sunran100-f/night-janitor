@@ -9,9 +9,17 @@ function requireProjectKey(cfg) {
   }
 }
 
+function stripTrailingSlashes(value) {
+  let end = value.length;
+  while (end > 0 && value.codePointAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
 async function sonarGet(cfg, pathname, params) {
   requireProjectKey(cfg);
-  const base = String(cfg.sonarHostUrl || "https://sonarcloud.io").replace(/\/+$/u, "");
+  const base = stripTrailingSlashes(String(cfg.sonarHostUrl || "https://sonarcloud.io"));
   const url = new URL(`${base}${pathname}`);
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== "") {

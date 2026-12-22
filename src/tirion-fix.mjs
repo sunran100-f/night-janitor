@@ -1,11 +1,40 @@
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { accessSync, constants, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const TAIL_LIMIT = 4000;
 const SUMMARY_LIMIT = 1500;
 const GIT_TIMEOUT_MS = 60 * 1000;
+const SYSTEM_SEARCH_DIRS = Object.freeze(["/usr/local/bin", "/usr/bin", "/bin"]);
+
+function isExecutable(file) {
+  try {
+    accessSync(file, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function resolveTirionBin(bin) {
+  if (path.isAbsolute(bin) || bin.includes(path.sep)) return bin;
+  const localDir = path.join(homedir(), ".local", "bin");
+  const candidates = [localDir, ...SYSTEM_SEARCH_DIRS].map((dir) => path.join(dir, bin));
+  return candidates.find(isExecutable) ?? bin;
+}
+
+function buildChildEnv() {
+  const env = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && key.toUpperCase() !== "PATH") {
+      env[key] = value;
+    }
+  }
+  env.PATH = "/usr/local/bin:/usr/bin:/bin";
+  return env;
+}
 
 function tail(text, limit = TAIL_LIMIT) {
   const trimmed = String(text ?? "").trim();
@@ -37,7 +66,7 @@ function summarize(stdoutTail, stderrTail, statusLine) {
 
 export function runTirionFix({ cfg, issue, workdir, timeoutMs = cfg?.fixTimeoutMs ?? DEFAULT_TIMEOUT_MS }) {
   return new Promise((resolve) => {
-    const bin = cfg?.tirionBin || "tirion";
+    const bin = resolveTirionBin(cfg?.tirionBin || "tirion");
     const prompt = buildFixPrompt(issue);
     let stdout = "";
     let stderr = "";
@@ -51,7 +80,7 @@ export function runTirionFix({ cfg, issue, workdir, timeoutMs = cfg?.fixTimeoutM
         cwd: workdir,
         shell: false,
         stdio: ["ignore", "pipe", "pipe"],
-        env: process.env
+        env: buildChildEnv()
       });
     } catch (error) {
       resolve({ ok: false, exitCode: null, summary: `Failed to start ${bin}: ${error?.message ?? error}`, timedOut: false, stdoutTail: "", stderrTail: "" });
@@ -114,7 +143,7 @@ function runGit(args, cwd, timeoutMs = GIT_TIMEOUT_MS) {
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn("git", ["-C", cwd, ...args], { shell: false, stdio: ["ignore", "pipe", "pipe"], env: process.env });
+      child = spawn("git", ["-C", cwd, ...args], { shell: false, stdio: ["ignore", "pipe", "pipe"], env: buildChildEnv() });
     } catch (error) {
       resolve({ code: -1, stdout: "", stderr: error?.message ?? String(error) });
       return;
